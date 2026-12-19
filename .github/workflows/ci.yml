@@ -1,0 +1,180 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test:
+    env:
+      GITLEAKS_VERSION: '8.30.1'
+      GIT_FILTER_REPO_VERSION: '2.47.0'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install -e ".[dev,history]"
+
+      - name: Install pinned Gitleaks on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ARCH -ne 'X64') { throw 'Unsupported Windows runner architecture' }
+          $asset = "gitleaks_${env:GITLEAKS_VERSION}_windows_x64.zip"
+          $archive = Join-Path $env:RUNNER_TEMP $asset
+          $directory = Join-Path $env:RUNNER_TEMP 'gitleaks-bin'
+          Invoke-WebRequest -Uri "https://github.com/gitleaks/gitleaks/releases/download/v$env:GITLEAKS_VERSION/$asset" -OutFile $archive
+          $expected = 'd29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Gitleaks archive checksum mismatch'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $directory
+          $directory | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Install pinned Gitleaks on Linux and macOS
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          case "$RUNNER_OS/$RUNNER_ARCH" in
+            Linux/X64)
+              platform=linux_x64
+              expected=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb ;;
+            macOS/ARM64)
+              platform=darwin_arm64
+              expected=b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5 ;;
+            *) echo 'Unsupported Gitleaks runner platform' >&2; exit 1 ;;
+          esac
+          asset="gitleaks_${GITLEAKS_VERSION}_${platform}.tar.gz"
+          archive="$RUNNER_TEMP/$asset"
+          directory="$RUNNER_TEMP/gitleaks-bin"
+          curl --fail --silent --show-error --location \
+            "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/$asset" -o "$archive"
+          if [[ "$RUNNER_OS" == 'macOS' ]]; then
+            printf '%s  %s\n' "$expected" "$archive" | shasum -a 256 -c -
+          else
+            printf '%s  %s\n' "$expected" "$archive" | sha256sum -c -
+          fi
+          mkdir "$directory"
+          tar -xzf "$archive" -C "$directory"
+          echo "$directory" >> "$GITHUB_PATH"
+
+      - name: Verify tools on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          git --version
+          if ($LASTEXITCODE -ne 0) { throw 'Git version probe failed' }
+          $version = gitleaks version
+          if ($LASTEXITCODE -ne 0 -or $version -ne $env:GITLEAKS_VERSION) {
+            throw 'Gitleaks version probe failed'
+          }
+          git filter-repo --version
+          if ($LASTEXITCODE -ne 0) { throw 'git-filter-repo command probe failed' }
+
+      - name: Verify tools on Linux and macOS
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          git --version
+          version=$(gitleaks version)
+          if [[ "$version" != "$GITLEAKS_VERSION" ]]; then
+            echo 'Gitleaks version probe failed' >&2
+            exit 1
+          fi
+          git filter-repo --version
+
+      - name: Verify installed Python packages
+        run: python -c "import os, sys, gawblin; from importlib.metadata import version; sys.exit(0 if version('git-filter-repo') == os.environ['GIT_FILTER_REPO_VERSION'] else 'git-filter-repo package version mismatch')"
+
+      - name: Run ruff
+        run: python -m ruff check src/gawblin/ benchmark/ tests/
+
+      - name: Verify the pinned provider catalog
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $rules = Join-Path $env:RUNNER_TEMP 'gitleaks-provider-rules.toml'
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/gitleaks/gitleaks/v$env:GITLEAKS_VERSION/config/gitleaks.toml" -OutFile $rules
+          python scripts/check_provider_catalog.py --upstream $rules
+          exit $LASTEXITCODE
+
+      - name: Verify native POSIX and macOS worker cases
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cases=(tests/test_worker.py::test_posix_stdout_inheritor_releases_its_lock)
+          if [[ "$RUNNER_OS" == 'macOS' ]]; then
+            cases+=(tests/test_worker.py::test_darwin_exit_queue_closes)
+          fi
+          python -B -m pytest -p no:cacheprovider --require-tools -q "${cases[@]}" \
+            --junitxml="$RUNNER_TEMP/native-worker.xml"
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          expected = {"test_posix_stdout_inheritor_releases_its_lock"}
+          if os.environ["RUNNER_OS"] == "macOS":
+              expected.update({"test_darwin_exit_queue_closes[False]", "test_darwin_exit_queue_closes[True]"})
+          cases = ET.parse(Path(os.environ["RUNNER_TEMP"]) / "native-worker.xml").findall(".//testcase")
+          names = {case.attrib["name"] for case in cases}
+          if names != expected or len(cases) != len(expected):
+              raise SystemExit("Native worker verification did not execute every expected case")
+          if any(case.find(tag) is not None for case in cases for tag in ("skipped", "failure", "error")):
+              raise SystemExit("Native worker verification contains a skipped or unsuccessful case")
+          print(f"Verified {len(cases)} native worker cases with zero skips")
+          PY
+
+      - name: Preserve native worker results
+        if: always() && runner.os != 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-worker-${{ runner.os }}
+          path: ${{ runner.temp }}/native-worker.xml
+          if-no-files-found: error
+
+      - name: Smoke-test the installed wheel
+        shell: bash
+        run: |
+          wheel_dir="$RUNNER_TEMP/gawblin-wheel"
+          python -m pip wheel --no-deps --wheel-dir "$wheel_dir" .
+          python scripts/check_install.py "$wheel_dir"
+
+      - name: Build and verify bundled Windows wheel
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m pip install 'setuptools>=70.1'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $archive = Join-Path $env:RUNNER_TEMP "gitleaks_${env:GITLEAKS_VERSION}_windows_x64.zip"
+          $wheelDir = Join-Path $env:RUNNER_TEMP 'gawblin-windows-wheel'
+          python scripts/build_windows_wheel.py $archive $wheelDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $wheel = Get-ChildItem -LiteralPath $wheelDir -Filter '*-py3-none-win_amd64.whl'
+          if (@($wheel).Count -ne 1) { throw 'Expected one Windows x64 wheel' }
+          python scripts/check_windows_bundle.py $wheel.FullName
+          exit $LASTEXITCODE
+
+      - name: Keep the verified Windows wheel
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gawblin-windows-x64
+          path: ${{ runner.temp }}/gawblin-windows-wheel/*.whl
+          if-no-files-found: error
+
+      - name: Run pytest
+        run: python -B -m pytest -p no:cacheprovider --require-tools
