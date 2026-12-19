@@ -249,6 +249,27 @@ def test_darwin_exit_queue_closes(
             self.queue.close()
 
     monkeypatch.setattr(select, "kqueue", ExitQueue)
+    original_cleanup = boundary._cleanup
+
+    def checked_cleanup(*args):
+        original_stop = boundary._stop_pipes
+        original_drain = boundary._drain_posix_stdout
+
+        def stop(*values):
+            result = original_stop(*values)
+            assert result, "native cleanup did not stop transport threads"
+            return result
+
+        def drain(*values):
+            result = original_drain(*values)
+            assert result, "native cleanup did not observe stdout EOF"
+            return result
+
+        monkeypatch.setattr(boundary, "_stop_pipes", stop)
+        monkeypatch.setattr(boundary, "_drain_posix_stdout", drain)
+        return original_cleanup(*args)
+
+    monkeypatch.setattr(boundary, "_cleanup", checked_cleanup)
     arguments = {"cwd": lab.scratch, "timeout": 4, "max_output": 0}
     if registration_fails:
         with pytest.raises(boundary.WorkerError) as failure:
