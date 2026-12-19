@@ -192,6 +192,26 @@ def _drain_posix_stdout(fd: int, deadline: float) -> bool:
     return False
 
 
+def _darwin_group_exited(leader: int, timeout: float) -> bool:
+    """Verify a pinned macOS group contains only exited zombie processes."""
+    try:
+        result = subprocess.run(
+            ["/bin/ps", "-axo", "pid=,pgid=,stat="], stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=timeout, check=False,
+        )
+        if result.returncode or len(result.stdout) > 4 * 1024 * 1024:
+            return False
+        members = []
+        for row in result.stdout.splitlines():
+            pid, group, state = row.split()
+            if int(group) == leader:
+                members.append((int(pid), state.startswith(b"Z")))
+        return bool(members) and (leader, True) in members and all(exited for _, exited in members)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def _cleanup(
     process: subprocess.Popen[bytes] | None,
     job: "_win_job.Job | None",
@@ -224,6 +244,12 @@ def _cleanup(
                 process.kill()
         except ProcessLookupError:
             pass
+        except PermissionError:
+            # Darwin can reject signaling a group whose leader is already a
+            # zombie. Keep the PID pinned and independently verify every member.
+            if not (sys.platform == "darwin" and assigned
+                    and _darwin_group_exited(process.pid, _remaining(deadline))):
+                clean = False
         except OSError:
             clean = False
 
