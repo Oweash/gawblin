@@ -252,6 +252,26 @@ def test_darwin_exit_queue_closes(
     original_cleanup = boundary._cleanup
 
     def checked_cleanup(*args):
+        process = args[0]
+        original_killpg = os.killpg
+        original_wait = process.wait
+
+        def killpg(*values):
+            try:
+                return original_killpg(*values)
+            except ProcessLookupError:
+                raise
+            except OSError as error:
+                raise AssertionError(f"process group cleanup errno {error.errno}") from None
+
+        def wait(*values, **keywords):
+            try:
+                return original_wait(*values, **keywords)
+            except OSError as error:
+                raise AssertionError(f"worker wait errno {error.errno}") from None
+
+        monkeypatch.setattr(os, "killpg", killpg)
+        monkeypatch.setattr(process, "wait", wait)
         original_stop = boundary._stop_pipes
         original_drain = boundary._drain_posix_stdout
 
