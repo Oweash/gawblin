@@ -1,0 +1,16 @@
+name: aws
+status: confirmed
+rule_ids:
+  - TODO-VERIFY  # gitleaks rule ID not yet confirmed from official gitleaks docs
+prefixes:
+  - AKIA
+console_url: https://console.aws.amazon.com/iam/home#/security_credentials
+rotation_steps:
+  - Create a new IAM access key
+  - Update the new key in your code
+  - Deactivate the old key
+  - Delete the old key
+live_check: null  # R7: no AWS live check in v1
+last_verified: "2026-12-11"
+source_urls:
+  - https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html

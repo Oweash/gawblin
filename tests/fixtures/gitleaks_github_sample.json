@@ -1,0 +1,22 @@
+[
+  {
+    "RuleID": "ghp-token",
+    "Description": "GitHub personal access token",
+    "StartLine": 1,
+    "EndLine": 1,
+    "StartColumn": 14,
+    "EndColumn": 55,
+    "Match": "REDACTED",
+    "Secret": "REDACTED",
+    "File": ".env",
+    "SymlinkFile": "",
+    "Commit": "52bee7d7df4e55d991d38bba975bba71c013b2ce",
+    "Entropy": 5.154222,
+    "Author": "Test",
+    "Email": "test@test.com",
+    "Date": "2026-12-10T16:09:51Z",
+    "Message": "Add env with GitHub token",
+    "Tags": [],
+    "Fingerprint": "52bee7d7df4e55d991d38bba975bba71c013b2ce:.env:ghp-token:1"
+  }
+]

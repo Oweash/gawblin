@@ -1,0 +1,24 @@
+name: slack
+status: confirmed
+rule_ids:
+  - TODO-VERIFY  # gitleaks rule ID not yet confirmed from official gitleaks docs
+prefixes:
+  - xoxb-
+  - xoxp-
+  - xapp-
+  - xoxe.xapp-
+  - xwfp-
+console_url: https://api.slack.com/apps
+rotation_steps:
+  - Rotate the leaked token in the Slack API dashboard
+  - Update the new token in your code
+  - Remove the old token from all locations
+  - Verify the old token no longer works
+live_check:
+  url: https://slack.com/api/auth.test
+  method: POST
+  auth_header: "Authorization: Bearer {secret}"
+last_verified: "2026-12-11"
+source_urls:
+  - https://docs.slack.dev/authentication/tokens/
+  - https://docs.slack.dev/reference/methods/auth.test

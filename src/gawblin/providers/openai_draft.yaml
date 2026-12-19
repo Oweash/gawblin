@@ -1,0 +1,13 @@
+name: openai
+status: draft  # R6: OpenAI excluded from v1 until B3 confirms prefix + endpoint
+rule_ids: []
+prefixes: []  # TODO-VERIFY (B3)
+console_url: TODO-VERIFY  # B3
+rotation_steps:
+  - TODO-VERIFY  # B3
+  - TODO-VERIFY  # B3
+  - TODO-VERIFY  # B3
+  - TODO-VERIFY  # B3
+live_check: null
+last_verified: TODO-VERIFY  # B3
+source_urls: []

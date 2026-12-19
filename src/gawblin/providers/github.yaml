@@ -1,0 +1,21 @@
+name: github
+status: confirmed
+rule_ids:
+  - TODO-VERIFY  # gitleaks rule ID not yet confirmed from official gitleaks docs
+prefixes:
+  - ghp_
+  - github_pat_
+console_url: https://github.com/settings/tokens
+rotation_steps:
+  - Revoke the leaked token in GitHub personal account settings
+  - Generate a new token with only the required scopes
+  - Update all locations using the old token
+  - Confirm the old token no longer works
+live_check:
+  url: https://api.github.com/user
+  method: GET
+  auth_header: "Authorization: Bearer {secret}"
+last_verified: "2026-12-11"
+source_urls:
+  - https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/github-credential-types
+  - https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api

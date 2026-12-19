@@ -1,0 +1,21 @@
+name: stripe
+status: confirmed
+rule_ids:
+  - TODO-VERIFY  # gitleaks rule ID not yet confirmed from official gitleaks docs
+prefixes:
+  - sk_
+  - rk_
+console_url: https://dashboard.stripe.com/apikeys
+rotation_steps:
+  - Rotate the key in the Stripe Dashboard API keys page
+  - Update the new key in your server-side code
+  - Remove the old key from all locations
+  - Verify the old key is deactivated
+live_check:
+  url: https://api.stripe.com/v1/balance
+  method: GET
+  auth_header: "Authorization: Basic {base64(secret:)}"
+last_verified: "2026-12-11"
+source_urls:
+  - https://docs.stripe.com/keys
+  - https://docs.stripe.com/api/balance/balance_retrieve

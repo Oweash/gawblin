@@ -1,0 +1,30 @@
+.venv/
+__pycache__/
+*.pyc
+reports/
+*.report.json
+prereq-evidence/
+
+# Test and lint caches
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.whl
+.env
+.env.*
+provider-config.json
+*.mirror-backup-*/
+.superpowers/
+
+# Build artifacts
+src/gawblin.egg-info/
+
+# Workspace metadata (not release-relevant)
+.agents/
+.claude/
+docs/superpowers/
+
+# Fixture rule: the gitleaks fixture contains only redacted values.
+# It is tracked via negation (not force-added).
+!tests/fixtures/gitleaks_github_sample.json
