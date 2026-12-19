@@ -25,6 +25,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Configure canonical QA directory
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]).resolve() / "gawblin-ci-qa"
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as stream:
+              stream.write(f"GAWBLIN_QA_ROOT={root}\n")
+
       - name: Install dependencies
         run: python -m pip install -e ".[dev,history]"
 
